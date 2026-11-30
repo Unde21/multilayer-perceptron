@@ -1,5 +1,7 @@
 VENV		= .venv
 PYTHON		= $(VENV)/bin/python3
+SYS_PYTHON	?= $(firstword $(foreach v,3.13 3.12 3.11 3.10,\
+				 $(shell command -v python$(v) 2>/dev/null)) python3)
 
 DATA		= datasets/data.csv
 TRAIN		= datasets/data_train.csv
@@ -13,6 +15,7 @@ EPOCHS			?=
 LAYER			?=
 ACTIVATION		?=
 MODEL			?=
+VERBOSE			?=
 
 
 SPLIT_ARGS	= $(if $(RATIO), --ratio $(RATIO)) \
@@ -26,11 +29,13 @@ TRAIN_ARGS	= $(if $(BATCH), --batch $(BATCH)) \
 			  $(if $(ACTIVATION), --activation $(ACTIVATION)) \
 			  $(if $(MODEL), --model $(MODEL))
 
+PREDICT_ARGS =	$(if $(MODEL), --model $(MODEL)) \
+				$(if $(VERBOSE), --verbose)
 
 all: install
 
 $(VENV): requirements.txt
-	python3 -m venv $(VENV)
+	$(SYS_PYTHON) -m venv $(VENV)
 	$(PYTHON) -m pip install -q -r requirements.txt
 	touch $(VENV)
 
@@ -47,7 +52,7 @@ gradient_check: $(VENV)
 	$(PYTHON) gradient_check.py
 
 predict: $(VENV)
-	$(PYTHON) logreg_predict.py $(TEST) $(WEIGHTS)
+	$(PYTHON) predict.py $(VALID) $(PREDICT_ARGS)
 
 clean:
 	find . -name "__pycache__" -type d -prune -exec rm -rf {} +
@@ -68,15 +73,17 @@ help:
 	@echo "  make split           split $(DATA) into a training and a validation set"
 	@echo "  make train           train the multilayer perceptron"
 	@echo "  make gradient_check  check the backpropagation against numerical gradients"
-	@echo "  make predict         evaluate the saved model on a dataset"
+	@echo "  make predict         evaluate the saved model on $(VALID)"
 	@echo "  make lint            check code style with flake8"
 	@echo "  make clean           remove caches and generated datasets"
 	@echo "  make fclean          clean + remove the virtual environment"
 	@echo "  make re              fclean + install"
 	@echo ""
 	@echo "Options (passed as VARIABLE=value):"
+	@echo "  install SYS_PYTHON"
 	@echo "  split   RATIO SEED"
 	@echo "  train   BATCH SEED LEARNING_RATE EPOCHS LAYER ACTIVATION MODEL"
+	@echo "  predict MODEL VERBOSE"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make split RATIO=0.75 SEED=42"
@@ -84,10 +91,14 @@ help:
 	@echo "  make train LAYER=\"24 24 24\"   (quotes needed for several layers)"
 	@echo "  make train ACTIVATION=sigmoid BATCH=8"
 	@echo "  make train MODEL=./sigmoid_model.json ACTIVATION=sigmoid"
+	@echo "  make predict VERBOSE=1      (print the prediction of each patient)"
+	@echo "  make predict MODEL=./sigmoid_model.json"
+	@echo "  make install SYS_PYTHON=python3.12"
 	@echo ""
 	@echo "Details of each option:"
 	@echo "  make help-split      full help of split_dataset.py"
 	@echo "  make help-train      full help of train.py"
+	@echo "  make help-predict    full help of predict.py"
 
 help-split: $(VENV)
 	@$(PYTHON) split_dataset.py --help
@@ -95,5 +106,8 @@ help-split: $(VENV)
 help-train: $(VENV)
 	@$(PYTHON) train.py --help
 
+help-predict: $(VENV)
+	@$(PYTHON) predict.py --help
+
 .PHONY: all install lint split train predict clean fclean re \
-		help help-split help-train gradient_check
+		help help-split help-train help-predict gradient_check

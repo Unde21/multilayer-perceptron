@@ -19,6 +19,24 @@ def cross_entropy(probs: np.ndarray, y: np.ndarray) -> float:
     return J
 
 
+def binary_cross_entropy(probs_malignant: np.ndarray, y: np.ndarray) -> float:
+    """Return the binary cross-entropy between probs_malignant and y.
+
+    probs_malignant is the probability of "M" given to each patient and y
+    is 1 for a malignant patient, 0 for a benign one, both of shape
+    (patients,). For each patient, only the log of the probability given
+    to its true state is kept: log(p) if y is 1, log(1 - p) if y is 0.
+    The result is minus the mean over the patients. probs are clipped to
+    avoid log(0). With a softmax over two states, it is equal to the
+    categorical cross-entropy.
+    """
+
+    clipped_probs = np.clip(probs_malignant, 1e-15, 1 - (1e-15))
+    all_loss = y * np.log(clipped_probs) + (1 - y) * np.log(1 - clipped_probs)
+    J = -np.mean(all_loss)
+    return J
+
+
 def accuracy(probs: np.ndarray, y: np.ndarray) -> float:
     """Return the proportion of patients given their true state.
 

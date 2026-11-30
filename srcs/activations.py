@@ -60,8 +60,6 @@ def softmax(z: np.ndarray) -> np.ndarray:
     return softmax_z
 
 
-# name -> (activation, derivative). The softmax has no derivative here:
-# combined with the cross-entropy, its error is directly (P - Y) / N.
 ACTIVATIONS = {
     "relu": (relu, relu_derivative),
     "sigmoid": (sigmoid, sigmoid_derivative),

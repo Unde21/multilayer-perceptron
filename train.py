@@ -2,12 +2,12 @@
 
 from srcs.data import (load_data)
 from srcs.preprocessing import (fit_preprocessing, prepare_data)
-from srcs.layers import DenseLayer
 from srcs.losses import (cross_entropy, accuracy)
 from srcs.display import (BOLD, DIM, color)
 from srcs.plots import (plot_history)
 from srcs.activations import (ACTIVATIONS)
 from srcs.model import (save_model)
+from srcs.network import (forward_pass, backward_pass, create_network)
 import sys
 import numpy as np
 import argparse
@@ -21,54 +21,6 @@ def make_rng(seed: int):
 
     rng = np.random.default_rng(seed)
     return rng
-
-
-def create_network(rng, x_train: np.ndarray, hidden_sizes: list,
-                   activation: str) -> list:
-    """Build the layers of the network, from input to output.
-
-    hidden_sizes gives the number of neurons of each hidden layer, in
-    order (for example [24, 24]), and activation their activation name
-    ("relu" or "sigmoid"). The input size of each layer is the output
-    size of the previous one, starting from the number of features of
-    x_train. A softmax output layer with one neuron per state is added
-    at the end.
-    """
-
-    layers = []
-
-    previous_size = x_train.shape[1]
-    for i in hidden_sizes:
-        layers.append(DenseLayer(previous_size, i, activation, rng))
-        previous_size = i
-    layers.append(DenseLayer(previous_size, 2, "softmax", rng))
-    return layers
-
-
-def forward_pass(layers: list, values: np.ndarray) -> np.ndarray:
-    """Feedforward: pass values through each layer, in order.
-
-    The output of a layer is the input of the next one. Return the
-    probabilities of the output layer, of shape (patients, states).
-    """
-
-    for layer in layers:
-        values = layer.forward(values)
-
-    return values
-
-
-def backward_pass(layers: list, probs: np.ndarray, y: np.ndarray) -> None:
-    """Backpropagation: send the error back through each layer, in reverse.
-
-    The error starts at (probs - y) / patients on the output layer, then
-    each layer receives the error returned by the next one. Every layer
-    stores its gradients; the weights are not modified here.
-    """
-
-    error = (probs - y) / len(y)
-    for layer in reversed(layers):
-        error = layer.backward(error)
 
 
 def parse_args() -> argparse.Namespace:

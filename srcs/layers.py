@@ -27,10 +27,49 @@ class DenseLayer():
         self.bias = np.zeros(n_neurons)
 
         self.activation_name = activation_name
+        self._set_activation()
+
+    @classmethod
+    def from_saved(cls, weights, bias, activation_name: str):
+        """Rebuild a trained layer from the values saved in the model file.
+
+        weights and bias are the lists read from the JSON, converted to
+        numpy arrays of shapes (n_inputs, n_neurons) and (n_neurons,).
+        __init__ is skipped, so no random weights are drawn and no random
+        generator is needed. Raise a ValueError if they are not finite
+        numbers with these shapes.
+        """
+
+        layer = cls.__new__(cls)
         try:
-            self.activation, self.derivative = ACTIVATIONS[activation_name]
+            layer.weights = np.asarray(weights, dtype=float)
+            layer.bias = np.asarray(bias, dtype=float)
+        except (TypeError, ValueError):
+            raise ValueError("weights and bias must be arrays of numbers.")
+        if layer.weights.ndim != 2 or 0 in layer.weights.shape:
+            raise ValueError("weights must be a non-empty 2D array.")
+        if layer.bias.shape != (layer.weights.shape[1],):
+            raise ValueError(f"bias must hold {layer.weights.shape[1]}"
+                             " values, one per neuron.")
+        if not (np.isfinite(layer.weights).all()
+                and np.isfinite(layer.bias).all()):
+            raise ValueError("weights and bias must be finite numbers.")
+        layer.activation_name = activation_name
+        layer._set_activation()
+        return layer
+
+    def _set_activation(self) -> None:
+        """Set the activation function and its derivative from their name.
+
+        Look up self.activation_name in ACTIVATIONS. Print an error message
+        and exit with status 1 if the name is unknown.
+        """
+
+        try:
+            self.activation, self.derivative = (
+                ACTIVATIONS[self.activation_name])
         except KeyError:
-            print(f"Error: invalid activation '{activation_name}'"
+            print(f"Error: invalid activation '{self.activation_name}'"
                   f" (expected: {', '.join(ACTIVATIONS)}).",
                   file=sys.stderr)
             sys.exit(1)
