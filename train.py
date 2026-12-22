@@ -8,12 +8,14 @@ from srcs.plots import (plot_history)
 from srcs.activations import (ACTIVATIONS)
 from srcs.model import (save_model)
 from srcs.network import (forward_pass, backward_pass, create_network)
+from srcs.early_stopping import EarlyStopping
 import sys
 import numpy as np
+import pandas as pd
 import argparse
 
 
-def make_rng(seed: int):
+def make_rng(seed: int | None) -> np.random.Generator:
     """Return the random generator shared by the whole training.
 
     The same seed gives the same weights initialization and shuffles.
@@ -146,7 +148,7 @@ def print_epoch(metrics: dict, epoch: int, epochs: int) -> None:
           color(f"- val_acc: {metrics['val_acc']:.2%}", BOLD))
 
 
-def print_hyperparams(hyperparam: dict, requested_batch: int) -> None:
+def print_hyperparams(hyperparams: dict, requested_batch: int) -> None:
     """Print the settings of the training, before the first epoch.
 
     requested_batch is the value given to --batch, or None. If it was
@@ -156,23 +158,25 @@ def print_hyperparams(hyperparam: dict, requested_batch: int) -> None:
 
     warning = ''
     if (requested_batch is not None
-            and requested_batch > hyperparam["batch_size"]):
+            and requested_batch > hyperparams["batch_size"]):
         warning = f"(reduced from {requested_batch})"
 
-    print(f"{'epochs':<15}: {hyperparam['epochs']}")
-    print(f"{'batch size':<15}: {hyperparam['batch_size']} {warning}")
-    print(f"{'learning rate':<15}: {hyperparam['learning_rate']}")
-    print(f"{'hidden layers':<15}: {hyperparam['hidden_sizes']}")
-    print(f"{'activation':<15}: {hyperparam['activation']}")
+    print(f"{'epochs':<15}: {hyperparams['epochs']}")
+    print(f"{'batch size':<15}: {hyperparams['batch_size']} {warning}")
+    print(f"{'learning rate':<15}: {hyperparams['learning_rate']}")
+    print(f"{'hidden layers':<15}: {hyperparams['hidden_sizes']}")
+    print(f"{'activation':<15}: {hyperparams['activation']}")
+    print(f"{'patience':<15}: {hyperparams['patience']}")
+    print(f"{'min_delta':<15}: {hyperparams['min_delta']}")
 
-    seed = f"{hyperparam['seed']}"
-    if hyperparam["seed"] is None:
+    seed = f"{hyperparams['seed']}"
+    if hyperparams["seed"] is None:
         seed = 'random'
     print(f"{'seed':<15}: {seed}\n")
 
 
 def train_epoch(layers: list, x: np.ndarray, y: np.ndarray,
-                hyperparams: dict, rng) -> None:
+                hyperparams: dict, rng: np.random.Generator) -> None:
     """Train the network on every patient once, batch by batch.
 
     The patients are shuffled, then split in batches of "batch_size"
@@ -189,6 +193,95 @@ def train_epoch(layers: list, x: np.ndarray, y: np.ndarray,
         backward_pass(layers, probs_batch, y_batch)
         for layer in layers:
             layer.update(hyperparams["learning_rate"])
+
+
+def build_hyperparams(args: argparse.Namespace,
+                      df_train: pd.DataFrame) -> dict:
+    """Gather the settings of the training in a dict, then print them.
+
+    Without --batch, or if it is larger than the training set, the batch
+    size is the number of patients of df_train (batch gradient descent).
+    patience is None when early stopping is disabled.
+    """
+
+    requested_batch = args.batch
+    if args.batch is None or args.batch > df_train.shape[0]:
+        args.batch = df_train.shape[0]
+
+    hyperparams = {
+        "batch_size": args.batch,
+        "learning_rate": args.learning_rate,
+        "epochs": args.epochs,
+        "seed": args.seed,
+        "hidden_sizes": args.layer,
+        "activation": args.activation,
+        "patience": args.patience,
+        "min_delta": args.min_delta
+    }
+    print_hyperparams(hyperparams, requested_batch)
+    return hyperparams
+
+
+def evaluate_epoch(layers: list, train_set: tuple[np.ndarray, np.ndarray],
+                   valid_set: tuple[np.ndarray, np.ndarray]) -> dict:
+    """Measure the network on both sets, with the same weights.
+
+    train_set and valid_set are (x, y) pairs. Return the metrics of the
+    epoch: "loss" and "acc" on the training set, "val_loss" and
+    "val_acc" on the validation set. The weights are not modified.
+    """
+
+    x_train, y_train = train_set
+    x_valid, y_valid = valid_set
+    probs = forward_pass(layers, x_train)
+    loss = cross_entropy(probs, y_train)
+    val_probs = forward_pass(layers, x_valid)
+    val_loss = cross_entropy(val_probs, y_valid)
+    acc = accuracy(probs, y_train)
+    val_acc = accuracy(val_probs, y_valid)
+    metrics = {
+        "loss": loss,
+        "val_loss": val_loss,
+        "acc": acc,
+        "val_acc": val_acc
+    }
+    return metrics
+
+
+def train_network(layers: list, train_set: tuple[np.ndarray, np.ndarray],
+                  valid_set: tuple[np.ndarray, np.ndarray],
+                  hyperparams: dict, rng: np.random.Generator) -> list:
+    """Train the network for "epochs" epochs and return the history.
+
+    After each epoch, the metrics on both sets are measured, kept in the
+    history (one dict per epoch) and displayed. With "patience" set, the
+    training may stop early, and the weights of the best epoch are put
+    back in the layers. The layers are modified in place.
+    """
+
+    x_train, y_train = train_set
+    history = []
+    early_stopping = None
+    if hyperparams["patience"] is not None:
+        early_stopping = EarlyStopping(
+            hyperparams["patience"],
+            hyperparams["min_delta"]
+        )
+    for epoch in range(1, hyperparams["epochs"] + 1):
+        train_epoch(layers, x_train, y_train, hyperparams, rng)
+        metrics = evaluate_epoch(layers, train_set, valid_set)
+        history.append(metrics)
+        print_epoch(metrics, epoch, hyperparams["epochs"])
+        if early_stopping is not None:
+            if early_stopping.should_stop(metrics["val_loss"], epoch, layers):
+                print(f"\nearly stopping at epoch {epoch}: no new best"
+                      f" val_loss for {hyperparams['patience']} epochs.")
+                break
+    if early_stopping is not None:
+        early_stopping.restore_best_weights(layers)
+        print(f"> keeping the best epoch: {early_stopping.best_epoch}"
+              f" (val_loss: {early_stopping.best_val_loss:.4f})")
+    return history
 
 
 def main():
@@ -212,71 +305,24 @@ def main():
     df_train, df_valid = (load_data(args.dataset_train),
                           load_data(args.dataset_valid))
 
-    requested_batch = args.batch
-    if args.batch is None or args.batch > df_train.shape[0]:
-        args.batch = df_train.shape[0]
-
     params = fit_preprocessing(df_train)
     x_train, y_train = prepare_data(df_train, params)
     x_valid, y_valid = prepare_data(df_valid, params)
 
     rng = make_rng(args.seed)
-    layers = create_network(rng, x_train, args.layer, args.activation)
-
+    train_set = (x_train, y_train)
+    valid_set = (x_valid, y_valid)
     print(f"x_train shape : {x_train.shape}")
     print(f"x_valid shape : {x_valid.shape}\n")
+    hyperparams = build_hyperparams(args, df_train)
 
-    hyperparams = {
-        "batch_size": args.batch,
-        "learning_rate": args.learning_rate,
-        "epochs": args.epochs,
-        "seed": args.seed,
-        "hidden_sizes": args.layer,
-        "activation": args.activation
-    }
-    print_hyperparams(hyperparams, requested_batch)
-
-    history = []
-    best_val_loss = np.inf
-    epochs_without_improvement = 0
-    for epoch in range(1, args.epochs + 1):
-        train_epoch(layers, x_train, y_train, hyperparams, rng)
-        probs = forward_pass(layers, x_train)
-        loss = cross_entropy(probs, y_train)
-        val_probs = forward_pass(layers, x_valid)
-        val_loss = cross_entropy(val_probs, y_valid)
-        acc = accuracy(probs, y_train)
-        val_acc = accuracy(val_probs, y_valid)
-        metrics = {
-            "loss": loss,
-            "val_loss": val_loss,
-            "acc": acc,
-            "val_acc": val_acc
-        }
-        history.append(metrics)
-        print_epoch(metrics, epoch, args.epochs)
-        if args.patience is not None:
-            if best_val_loss - args.min_delta > val_loss:
-                best_val_loss = val_loss
-                best_params = [
-                    (layer.weights.copy(), layer.bias.copy())
-                    for layer in layers
-                ]
-                epochs_without_improvement = 0
-                best_epoch = epoch
-            else:
-                epochs_without_improvement += 1
-            if args.patience <= epochs_without_improvement:
-                print(f"\nearly stopping at epoch {epoch}: no new best"
-                      f" val_loss for {args.patience} epochs.")
-                break
-
-    if args.patience is not None:
-        for layer, (weights, bias) in zip(layers, best_params):
-            layer.weights = weights
-            layer.bias = bias
-        print(f"> keeping the best epoch: {best_epoch}"
-              f" (val_loss: {best_val_loss:.4f})")
+    layers = create_network(
+        x_train,
+        hyperparams["hidden_sizes"],
+        hyperparams["activation"],
+        rng
+    )
+    history = train_network(layers, train_set, valid_set, hyperparams, rng)
     save_model(params, layers, args.model)
     plot_history(history)
 

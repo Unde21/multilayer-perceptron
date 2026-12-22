@@ -34,8 +34,8 @@ def backward_pass(layers: list, probs: np.ndarray, y: np.ndarray) -> None:
         error = layer.backward(error)
 
 
-def create_network(rng, x_train: np.ndarray, hidden_sizes: list,
-                   activation: str) -> list:
+def create_network(x_train: np.ndarray, hidden_sizes: list,
+                   activation: str, rng: np.random.Generator) -> list:
     """Build the layers of the network, from input to output.
 
     hidden_sizes gives the number of neurons of each hidden layer, in
