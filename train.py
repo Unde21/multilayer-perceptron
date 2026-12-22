@@ -42,7 +42,9 @@ def parse_args() -> argparse.Namespace:
                " datasets/data_valid.csv --epochs 100"
                " --learning_rate 0.03 --seed 42\n"
                "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --layer 24 24 24",
+               " datasets/data_valid.csv --layer 24 24 24\n"
+               "  python3 train.py datasets/data_train.csv"
+               " datasets/data_valid.csv --epochs 1000 --patience 10",
         formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("dataset_train",
                         help="path to the training .csv file.")
@@ -89,6 +91,20 @@ def parse_args() -> argparse.Namespace:
                         help="file where the trained model is saved, to be"
                              " used by predict\n"
                              "(default: ./saved_model.json).")
+    parser.add_argument("--patience", type=int, default=None,
+                        metavar="EPOCHS",
+                        help="enable early stopping: stop after this many"
+                             " epochs in a row\n"
+                             "without a new best val_loss, then save the"
+                             " weights of the\n"
+                             "best epoch (default: none, early stopping"
+                             " disabled).")
+    parser.add_argument("--min_delta", type=float, default=None,
+                        metavar="DELTA",
+                        help="smallest decrease of val_loss counted as a new"
+                             " best,\n"
+                             "only with --patience (default: 0, any"
+                             " decrease).")
 
     args = parser.parse_args()
     if args.batch is not None and args.batch < 1:
@@ -101,6 +117,14 @@ def parse_args() -> argparse.Namespace:
         if layer > 1000 or layer < 1:
             parser.error(f"--layer: invalid size {layer}, each hidden layer"
                          " must have between 1 and 1000 neurons.")
+    if args.patience is not None and args.patience < 1:
+        parser.error("--patience must be >= 1.")
+    if args.patience is None and args.min_delta is not None:
+        parser.error("--min_delta must be given with --patience.")
+    if args.min_delta is None and args.patience is not None:
+        args.min_delta = 0
+    if args.min_delta is not None and args.min_delta < 0:
+        parser.error("--min_delta must be >= 0.")
 
     return args
 
@@ -176,6 +200,12 @@ def main():
     measured on both sets with the same weights, then displayed. The
     validation set never updates the weights. The learning curves are
     plotted at the end.
+
+    With --patience (early stopping), a copy of the weights is kept each
+    time val_loss reaches a new best, lower than the previous one by more
+    than --min_delta. The training stops after --patience epochs in a
+    row without a new best, and the best weights are put back before
+    saving, even if the training went to the last epoch.
     """
 
     args = parse_args()
@@ -207,6 +237,8 @@ def main():
     print_hyperparams(hyperparams, requested_batch)
 
     history = []
+    best_val_loss = np.inf
+    epochs_without_improvement = 0
     for epoch in range(1, args.epochs + 1):
         train_epoch(layers, x_train, y_train, hyperparams, rng)
         probs = forward_pass(layers, x_train)
@@ -223,7 +255,28 @@ def main():
         }
         history.append(metrics)
         print_epoch(metrics, epoch, args.epochs)
+        if args.patience is not None:
+            if best_val_loss - args.min_delta > val_loss:
+                best_val_loss = val_loss
+                best_params = [
+                    (layer.weights.copy(), layer.bias.copy())
+                    for layer in layers
+                ]
+                epochs_without_improvement = 0
+                best_epoch = epoch
+            else:
+                epochs_without_improvement += 1
+            if args.patience <= epochs_without_improvement:
+                print(f"\nearly stopping at epoch {epoch}: no new best"
+                      f" val_loss for {args.patience} epochs.")
+                break
 
+    if args.patience is not None:
+        for layer, (weights, bias) in zip(layers, best_params):
+            layer.weights = weights
+            layer.bias = bias
+        print(f"> keeping the best epoch: {best_epoch}"
+              f" (val_loss: {best_val_loss:.4f})")
     save_model(params, layers, args.model)
     plot_history(history)
 

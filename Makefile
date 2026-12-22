@@ -16,6 +16,8 @@ LAYER			?=
 ACTIVATION		?=
 MODEL			?=
 VERBOSE			?=
+PATIENCE		?=
+MIN_DELTA		?=
 
 
 SPLIT_ARGS	= $(if $(RATIO), --ratio $(RATIO)) \
@@ -27,7 +29,9 @@ TRAIN_ARGS	= $(if $(BATCH), --batch $(BATCH)) \
 			  $(if $(EPOCHS), --epochs $(EPOCHS)) \
 			  $(if $(LAYER), --layer $(LAYER)) \
 			  $(if $(ACTIVATION), --activation $(ACTIVATION)) \
-			  $(if $(MODEL), --model $(MODEL))
+			  $(if $(MODEL), --model $(MODEL)) \
+			  $(if $(PATIENCE), --patience $(PATIENCE)) \
+			  $(if $(MIN_DELTA), --min_delta $(MIN_DELTA))
 
 PREDICT_ARGS =	$(if $(MODEL), --model $(MODEL)) \
 				$(if $(VERBOSE), --verbose)
@@ -83,6 +87,7 @@ help:
 	@echo "  install SYS_PYTHON"
 	@echo "  split   RATIO SEED"
 	@echo "  train   BATCH SEED LEARNING_RATE EPOCHS LAYER ACTIVATION MODEL"
+	@echo "          PATIENCE MIN_DELTA"
 	@echo "  predict MODEL VERBOSE"
 	@echo ""
 	@echo "Examples:"
@@ -91,6 +96,8 @@ help:
 	@echo "  make train LAYER=\"24 24 24\"   (quotes needed for several layers)"
 	@echo "  make train ACTIVATION=sigmoid BATCH=8"
 	@echo "  make train MODEL=./sigmoid_model.json ACTIVATION=sigmoid"
+	@echo "  make train EPOCHS=1000 PATIENCE=10   (early stopping)"
+	@echo "  make train EPOCHS=1000 PATIENCE=10 MIN_DELTA=0.001"
 	@echo "  make predict VERBOSE=1      (print the prediction of each patient)"
 	@echo "  make predict MODEL=./sigmoid_model.json"
 	@echo "  make install SYS_PYTHON=python3.12"
