@@ -48,11 +48,8 @@ def print_summary(n_patients: int, n_correct: int, acc: float,
     print(color(f"{'binary cross-entropy':<21}: {bce:.4f}", BOLD))
 
 
-def main():
-    """Parse the arguments, load the dataset and the trained model, then
-    predict the state of each patient and evaluate the predictions with
-    the binary cross-entropy.
-    """
+def parse_args() -> argparse.Namespace:
+    """Define the command line options and return the parsed arguments."""
 
     parser = argparse.ArgumentParser(
         description="Load a trained multilayer perceptron, predict the"
@@ -74,6 +71,89 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true",
                         help="also print the prediction of each patient.")
     args = parser.parse_args()
+
+    return args
+
+
+def print_confusion(matrix_conf: tuple[int, int, int, int]) -> None:
+    """Print the confusion matrix: true states in rows, predicted states
+    in columns.
+
+    matrix_conf holds the four counts, in the order returned by
+    confusion_matrix.
+    """
+
+    (true_positives, true_negatives,
+     false_positives, false_negatives) = matrix_conf
+    print(color(f"{'':<8}{'pred B':>8}{'pred M':>8}", BOLD))
+    print(color(f"{'true B':<8}", BOLD)
+          + color(f"{true_negatives:>8}{false_positives:>8}", DIM))
+    print(color(f"{'true M':<8}", BOLD)
+          + color(f"{false_negatives:>8}{true_positives:>8}", DIM))
+    print()
+
+
+def print_metrics(recall: float, precision: float, f1: float) -> None:
+    """Print the recall, precision and F1-score, given between 0 and 1,
+    in percent.
+    """
+
+    print(f"{'recall':<21}: {recall:.2%}")
+    print(f"{'precision':<21}: {precision:.2%}")
+    print(f"{'F1-score':<21}: {f1:.2%}")
+
+
+def confusion_matrix(predicted: np.ndarray,
+                     true: np.ndarray) -> tuple[int, int, int, int]:
+    """Count the patients by true state and predicted state.
+
+    predicted and true hold the state of each patient ("B" or "M"), in
+    the same order. "M" is the positive class, the one to detect: a
+    false negative is a missed cancer, a false positive a false alarm.
+    Return the true positives, true negatives, false positives and false
+    negatives, in this order. Their sum is the number of patients.
+    """
+
+    true_positives = int(((predicted == true) & (predicted == "M")).sum())
+    true_negatives = int(((predicted == true) & (predicted == "B")).sum())
+    false_positives = int(((predicted != true) & (predicted == "M")).sum())
+    false_negatives = int(((predicted != true) & (predicted == "B")).sum())
+
+    return true_positives, true_negatives, false_positives, false_negatives
+
+
+def compute_metrics(
+        matrix_conf: tuple[int, int, int, int]) -> tuple[float, float, float]:
+    """Return the recall, precision and F1-score, between 0 and 1.
+
+    recall is the part of the malignant patients that were detected,
+    precision the part of the patients predicted "M" that really are
+    malignant, and the F1-score their harmonic mean: it is high only if
+    both are. A metric whose denominator is 0 (no patient "M", or none
+    predicted "M") is set to 0.
+    """
+
+    true_positives, _, false_positives, false_negatives = matrix_conf
+    actual_malignant = true_positives + false_negatives
+    predicted_malignant = true_positives + false_positives
+
+    recall, precision, f1 = 0.0, 0.0, 0.0
+    if actual_malignant > 0:
+        recall = true_positives / actual_malignant
+    if predicted_malignant > 0:
+        precision = true_positives / predicted_malignant
+    if recall + precision > 0:
+        f1 = 2 * precision * recall / (precision + recall)
+    return recall, precision, f1
+
+
+def main():
+    """Parse the arguments, load the dataset and the trained model, then
+    predict the state of each patient and evaluate the predictions with
+    the binary cross-entropy.
+    """
+
+    args = parse_args()
 
     df = load_data(args.dataset)
     model = load_model(args.model)
@@ -99,7 +179,11 @@ def main():
     predicted = np.array(model["label"])[np.argmax(probs, axis=1)]
     if args.verbose:
         print_details(df, predicted, probs[:, idx_malignant])
-    n_correct = int((predicted == df[LABEL].to_numpy()).sum())
+    true = df[LABEL].to_numpy()
+    n_correct = int((predicted == true).sum())
+    matrix_conf = confusion_matrix(predicted, true)
+    print_confusion(matrix_conf)
+    print_metrics(*compute_metrics(matrix_conf))
     print_summary(len(df), n_correct, acc, bce)
 
 
