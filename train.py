@@ -6,9 +6,10 @@ from srcs.losses import (cross_entropy, accuracy)
 from srcs.display import (BOLD, DIM, color)
 from srcs.plots import (plot_history)
 from srcs.activations import (ACTIVATIONS)
-from srcs.model import (save_model)
+from srcs.model import (save_model, save_metrics)
 from srcs.network import (forward_pass, backward_pass, create_network)
 from srcs.early_stopping import EarlyStopping
+from pathlib import Path
 import sys
 import numpy as np
 import pandas as pd
@@ -46,7 +47,9 @@ def parse_args() -> argparse.Namespace:
                "  python3 train.py datasets/data_train.csv"
                " datasets/data_valid.csv --layer 24 24 24\n"
                "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --epochs 1000 --patience 10",
+               " datasets/data_valid.csv --epochs 1000 --patience 10\n"
+               "  python3 train.py datasets/data_train.csv"
+               " datasets/data_valid.csv --metrics ./relu_metrics.json",
         formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("dataset_train",
                         help="path to the training .csv file.")
@@ -107,6 +110,11 @@ def parse_args() -> argparse.Namespace:
                              " best,\n"
                              "only with --patience (default: 0, any"
                              " decrease).")
+    parser.add_argument("--metrics", default=None,
+                        metavar="PATH",
+                        help="save the hyperparameters and the metrics of"
+                             " each epoch to this\n"
+                             "new JSON file (default: none, not saved).")
 
     args = parser.parse_args()
     if args.batch is not None and args.batch < 1:
@@ -127,6 +135,15 @@ def parse_args() -> argparse.Namespace:
         args.min_delta = 0
     if args.min_delta is not None and args.min_delta < 0:
         parser.error("--min_delta must be >= 0.")
+    if args.metrics:
+        output_path = Path(args.metrics)
+        if args.metrics == args.model:
+            parser.error("--metrics and --model must be different files.")
+        if not output_path.parent.exists():
+            parser.error("--metrics: directory"
+                         f" '{output_path.parent}' does not exist.")
+        if output_path.exists():
+            parser.error(f"--metrics: '{args.metrics}' already exists.")
 
     return args
 
@@ -254,9 +271,10 @@ def train_network(layers: list, train_set: tuple[np.ndarray, np.ndarray],
     """Train the network for "epochs" epochs and return the history.
 
     After each epoch, the metrics on both sets are measured, kept in the
-    history (one dict per epoch) and displayed. With "patience" set, the
-    training may stop early, and the weights of the best epoch are put
-    back in the layers. The layers are modified in place.
+    history (one dict per epoch, with its number in "epoch") and
+    displayed. With "patience" set, the training may stop early, and the
+    weights of the best epoch are put back in the layers. The layers are
+    modified in place.
     """
 
     x_train, y_train = train_set
@@ -270,6 +288,7 @@ def train_network(layers: list, train_set: tuple[np.ndarray, np.ndarray],
     for epoch in range(1, hyperparams["epochs"] + 1):
         train_epoch(layers, x_train, y_train, hyperparams, rng)
         metrics = evaluate_epoch(layers, train_set, valid_set)
+        metrics["epoch"] = epoch
         history.append(metrics)
         print_epoch(metrics, epoch, hyperparams["epochs"])
         if early_stopping is not None:
@@ -299,6 +318,9 @@ def main():
     than --min_delta. The training stops after --patience epochs in a
     row without a new best, and the best weights are put back before
     saving, even if the training went to the last epoch.
+
+    With --metrics, the hyperparameters and the metrics of each epoch
+    are saved to a file, before the learning curves are displayed.
     """
 
     args = parse_args()
@@ -324,6 +346,8 @@ def main():
     )
     history = train_network(layers, train_set, valid_set, hyperparams, rng)
     save_model(params, layers, args.model)
+    if args.metrics:
+        save_metrics(history, args.metrics, hyperparams)
     plot_history(history)
 
 

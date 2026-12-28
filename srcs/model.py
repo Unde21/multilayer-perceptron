@@ -1,4 +1,7 @@
-"""Save the trained network to a JSON file and load it back for predict."""
+"""Save the trained network to a JSON file and load it back for predict.
+
+Also save the metrics of the training.
+"""
 
 import sys
 import json
@@ -41,6 +44,33 @@ def save_model(params: dict, layers: list, path: str) -> None:
         with open(path, "w") as f:
             json.dump(data, f, indent=4)
         print(f"> saving model '{path}' to disk...")
+
+    except (PermissionError, IsADirectoryError, OSError) as error:
+        print(f"Error: cannot write '{error.filename}': "
+              f"{(error.strerror or str(error)).lower()}.",
+              file=sys.stderr)
+        sys.exit(1)
+
+
+def save_metrics(metrics: list[dict], output: str,
+                 hyperparams: dict) -> None:
+    """Write the metrics of every epoch to the JSON file output.
+
+    metrics holds one dictionary per epoch ("loss", "val_loss", "acc",
+    "val_acc" and "epoch"). The hyperparameters are saved with them, to
+    know which training the metrics come from. Exit with an error
+    message if the file cannot be written.
+    """
+
+    data = {
+        "hyperparams": hyperparams,
+        "metrics": metrics
+    }
+
+    try:
+        with open(output, "w") as f:
+            json.dump(data, f, indent=4)
+        print(f"> saving metrics to '{output}'...")
 
     except (PermissionError, IsADirectoryError, OSError) as error:
         print(f"Error: cannot write '{error.filename}': "

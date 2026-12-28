@@ -18,6 +18,7 @@ MODEL			?=
 VERBOSE			?=
 PATIENCE		?=
 MIN_DELTA		?=
+METRICS			?=
 
 
 SPLIT_ARGS	= $(if $(RATIO), --ratio $(RATIO)) \
@@ -31,7 +32,8 @@ TRAIN_ARGS	= $(if $(BATCH), --batch $(BATCH)) \
 			  $(if $(ACTIVATION), --activation $(ACTIVATION)) \
 			  $(if $(MODEL), --model $(MODEL)) \
 			  $(if $(PATIENCE), --patience $(PATIENCE)) \
-			  $(if $(MIN_DELTA), --min_delta $(MIN_DELTA))
+			  $(if $(MIN_DELTA), --min_delta $(MIN_DELTA)) \
+			  $(if $(METRICS), --metrics $(METRICS))
 
 PREDICT_ARGS =	$(if $(MODEL), --model $(MODEL)) \
 				$(if $(VERBOSE), --verbose)
@@ -87,7 +89,7 @@ help:
 	@echo "  install SYS_PYTHON"
 	@echo "  split   RATIO SEED"
 	@echo "  train   BATCH SEED LEARNING_RATE EPOCHS LAYER ACTIVATION MODEL"
-	@echo "          PATIENCE MIN_DELTA"
+	@echo "          PATIENCE MIN_DELTA METRICS"
 	@echo "  predict MODEL VERBOSE"
 	@echo ""
 	@echo "Examples:"
@@ -98,6 +100,7 @@ help:
 	@echo "  make train MODEL=./sigmoid_model.json ACTIVATION=sigmoid"
 	@echo "  make train EPOCHS=1000 PATIENCE=10   (early stopping)"
 	@echo "  make train EPOCHS=1000 PATIENCE=10 MIN_DELTA=0.001"
+	@echo "  make train METRICS=./relu_metrics.json   (new file, never overwritten)"
 	@echo "  make predict VERBOSE=1      (print the prediction of each patient)"
 	@echo "  make predict MODEL=./sigmoid_model.json"
 	@echo "  make install SYS_PYTHON=python3.12"
