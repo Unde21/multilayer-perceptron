@@ -1,6 +1,6 @@
 """Save the trained network to a JSON file and load it back for predict.
 
-Also save the metrics of the training.
+Also save the metrics of a training and load them back for compare.
 """
 
 import sys
@@ -11,6 +11,17 @@ from srcs.data import (FEATURES)
 
 
 LAYER_KEYS = ("weights", "bias", "activation")
+METRIC_KEYS = ("loss", "val_loss", "acc", "val_acc", "epoch")
+HYPERPARAMS_KEYS = (
+    "epochs",
+    "batch_size",
+    "learning_rate",
+    "hidden_sizes",
+    "activation",
+    "patience",
+    "min_delta",
+    "seed"
+)
 STATES = ("B", "M")
 
 
@@ -76,6 +87,75 @@ def save_metrics(metrics: list[dict], output: str,
         print(f"Error: cannot write '{error.filename}': "
               f"{(error.strerror or str(error)).lower()}.",
               file=sys.stderr)
+        sys.exit(1)
+
+
+def check_hyperparams(hyperparams) -> None:
+    """Raise a ValueError if hyperparams is not a dictionary, or if it has
+    a missing key (see HYPERPARAMS_KEYS).
+    """
+
+    if not isinstance(hyperparams, dict) or not hyperparams:
+        raise ValueError("'hyperparams' must be a non-empty dict.")
+    for key in HYPERPARAMS_KEYS:
+        if key not in hyperparams:
+            raise ValueError(f"hyperparams has no '{key}'.")
+
+
+def check_metrics(metrics) -> None:
+    """Raise a ValueError if metrics is not a list of epochs, or if one of
+    them has a missing key (see METRIC_KEYS).
+    """
+
+    if not isinstance(metrics, list) or not metrics:
+        raise ValueError("'metrics' must be a non-empty list.")
+    for i, metric in enumerate(metrics, start=1):
+        if not isinstance(metric, dict):
+            raise ValueError(f"metric {i} must be an object.")
+        for key in METRIC_KEYS:
+            if key not in metric:
+                raise ValueError(f"metric {i} has no '{key}'.")
+
+
+def load_metrics(filepath: str) -> dict:
+    """Read a metrics file written by save_metrics and return its content:
+    "hyperparams" and "metrics".
+
+    Exit with an error message if the file cannot be read, is not valid
+    JSON or does not have the expected structure.
+    """
+
+    path = Path(filepath)
+
+    try:
+        with open(path, "r") as f:
+            metrics = json.load(f)
+            if not isinstance(metrics, dict):
+                raise ValueError(f"'{path}' invalid format.")
+            required_keys = {"hyperparams", "metrics"}
+            if not required_keys.issubset(metrics.keys()):
+                raise ValueError(
+                    f"'{path}' file is missing required parameters."
+                )
+            try:
+                check_hyperparams(metrics["hyperparams"])
+                check_metrics(metrics["metrics"])
+            except ValueError as error:
+                raise ValueError(f"invalid metrics '{path}': {error}")
+            print(f"> loading metrics '{path}'...")
+            return metrics
+    except json.JSONDecodeError:
+        print(f"Error: '{path}' is corrupted or malformed.", file=sys.stderr)
+        sys.exit(1)
+
+    except (PermissionError, FileNotFoundError,
+            IsADirectoryError) as error:
+        print(f"Error: cannot read '{error.filename}': "
+              f"{(error.strerror or str(error)).lower()}.", file=sys.stderr)
+        sys.exit(1)
+
+    except (TypeError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
 
 

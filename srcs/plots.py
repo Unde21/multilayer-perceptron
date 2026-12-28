@@ -1,4 +1,4 @@
-"""Learning curves displayed at the end of the training."""
+"""Learning curves, for one training or to compare several."""
 
 import matplotlib.pyplot as plt
 import sys

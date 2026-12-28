@@ -3,7 +3,7 @@
 from srcs.data import (load_data)
 from srcs.preprocessing import (fit_preprocessing, prepare_data)
 from srcs.losses import (cross_entropy, accuracy)
-from srcs.display import (BOLD, DIM, color)
+from srcs.display import (BOLD, DIM, color, print_hyperparams)
 from srcs.plots import (plot_history)
 from srcs.activations import (ACTIVATIONS)
 from srcs.model import (save_model, save_metrics)
@@ -163,33 +163,6 @@ def print_epoch(metrics: dict, epoch: int, epochs: int) -> None:
           color(f"- val_loss: {metrics['val_loss']:.4f}", BOLD),
           f"- acc: {metrics['acc']:.2%}",
           color(f"- val_acc: {metrics['val_acc']:.2%}", BOLD))
-
-
-def print_hyperparams(hyperparams: dict, requested_batch: int) -> None:
-    """Print the settings of the training, before the first epoch.
-
-    requested_batch is the value given to --batch, or None. If it was
-    larger than the training set, the reduced size is pointed out.
-    Without a seed, "random" is displayed.
-    """
-
-    warning = ''
-    if (requested_batch is not None
-            and requested_batch > hyperparams["batch_size"]):
-        warning = f"(reduced from {requested_batch})"
-
-    print(f"{'epochs':<15}: {hyperparams['epochs']}")
-    print(f"{'batch size':<15}: {hyperparams['batch_size']} {warning}")
-    print(f"{'learning rate':<15}: {hyperparams['learning_rate']}")
-    print(f"{'hidden layers':<15}: {hyperparams['hidden_sizes']}")
-    print(f"{'activation':<15}: {hyperparams['activation']}")
-    print(f"{'patience':<15}: {hyperparams['patience']}")
-    print(f"{'min_delta':<15}: {hyperparams['min_delta']}")
-
-    seed = f"{hyperparams['seed']}"
-    if hyperparams["seed"] is None:
-        seed = 'random'
-    print(f"{'seed':<15}: {seed}\n")
 
 
 def train_epoch(layers: list, x: np.ndarray, y: np.ndarray,

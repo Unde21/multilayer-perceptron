@@ -38,6 +38,7 @@ TRAIN_ARGS	= $(if $(BATCH), --batch $(BATCH)) \
 PREDICT_ARGS =	$(if $(MODEL), --model $(MODEL)) \
 				$(if $(VERBOSE), --verbose)
 
+
 all: install
 
 $(VENV): requirements.txt
@@ -60,6 +61,10 @@ gradient_check: $(VENV)
 predict: $(VENV)
 	$(PYTHON) predict.py $(VALID) $(PREDICT_ARGS)
 
+compare: $(VENV)
+	$(PYTHON) compare.py $(METRICS)
+
+
 clean:
 	find . -name "__pycache__" -type d -prune -exec rm -rf {} +
 	rm -rf $(VALID) $(TRAIN)
@@ -80,6 +85,7 @@ help:
 	@echo "  make train           train the multilayer perceptron"
 	@echo "  make gradient_check  check the backpropagation against numerical gradients"
 	@echo "  make predict         evaluate the saved model on $(VALID)"
+	@echo "  make compare         plot several trainings on the same graph"
 	@echo "  make lint            check code style with flake8"
 	@echo "  make clean           remove caches and generated datasets"
 	@echo "  make fclean          clean + remove the virtual environment"
@@ -91,6 +97,7 @@ help:
 	@echo "  train   BATCH SEED LEARNING_RATE EPOCHS LAYER ACTIVATION MODEL"
 	@echo "          PATIENCE MIN_DELTA METRICS"
 	@echo "  predict MODEL VERBOSE"
+	@echo "  compare METRICS"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make split RATIO=0.75 SEED=42"
@@ -103,12 +110,14 @@ help:
 	@echo "  make train METRICS=./relu_metrics.json   (new file, never overwritten)"
 	@echo "  make predict VERBOSE=1      (print the prediction of each patient)"
 	@echo "  make predict MODEL=./sigmoid_model.json"
+	@echo "  make compare METRICS=\"relu_metrics.json sigmoid_metrics.json\""
 	@echo "  make install SYS_PYTHON=python3.12"
 	@echo ""
 	@echo "Details of each option:"
 	@echo "  make help-split      full help of split_dataset.py"
 	@echo "  make help-train      full help of train.py"
 	@echo "  make help-predict    full help of predict.py"
+	@echo "  make help-compare    full help of compare.py"
 
 help-split: $(VENV)
 	@$(PYTHON) split_dataset.py --help
@@ -119,5 +128,10 @@ help-train: $(VENV)
 help-predict: $(VENV)
 	@$(PYTHON) predict.py --help
 
+help-compare: $(VENV)
+	@$(PYTHON) compare.py --help
+
+
 .PHONY: all install lint split train predict clean fclean re \
-		help help-split help-train help-predict gradient_check
+		help help-split help-train help-predict gradient_check \
+		compare help-compare
