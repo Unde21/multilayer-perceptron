@@ -56,6 +56,7 @@ def main():
         path = Path(metrics)
         hyperparams = data["hyperparams"]
         label = (f"{path.stem} ("
+                 f"{hyperparams['optimizer']}, "
                  f"{hyperparams['activation']}, "
                  f"LR {hyperparams['learning_rate']}, "
                  f"batch {hyperparams['batch_size']})")

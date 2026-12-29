@@ -36,6 +36,7 @@ def print_hyperparams(hyperparams: dict,
     print(f"{'learning rate':<15}: {hyperparams['learning_rate']}")
     print(f"{'hidden layers':<15}: {hyperparams['hidden_sizes']}")
     print(f"{'activation':<15}: {hyperparams['activation']}")
+    print(f"{'optimizer':<15}: {hyperparams['optimizer']}")
     print(f"{'patience':<15}: {hyperparams['patience']}")
     print(f"{'min_delta':<15}: {hyperparams['min_delta']}")
 

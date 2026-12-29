@@ -4,6 +4,12 @@ import numpy as np
 import sys
 from srcs.activations import (ACTIVATIONS)
 
+# Adam: part of the old value kept in m (BETA_1) and in v (BETA_2) at each
+# update, and a tiny value to never divide by 0
+BETA_1 = 0.9
+BETA_2 = 0.999
+EPSILON = 0.00000001
+
 
 class DenseLayer():
     """Fully connected layer: each neuron receives every input value.
@@ -20,12 +26,18 @@ class DenseLayer():
         activation_name is a key of ACTIVATIONS ("relu", "sigmoid",
         "softmax"): it gives the activation function and its derivative.
         The name is kept to save the model.
+        m, v and n_update are the memory of Adam (see update_adam), empty
+        at the start and not used by update_gd.
         """
 
         self.weights = rng.normal(loc=0, scale=(np.sqrt(2 / n_inputs)),
                                   size=(n_inputs, n_neurons))
         self.bias = np.zeros(n_neurons)
-
+        self.m_weights = np.zeros_like(self.weights)
+        self.m_bias = np.zeros_like(self.bias)
+        self.v_weights = np.zeros_like(self.weights)
+        self.v_bias = np.zeros_like(self.bias)
+        self.n_update = 0
         self.activation_name = activation_name
         self._set_activation()
 
@@ -106,7 +118,7 @@ class DenseLayer():
         self.d_bias = np.sum(d_z, axis=0)
         return (d_z @ self.weights.T)
 
-    def update(self, learning_rate) -> None:
+    def update_gd(self, learning_rate) -> None:
         """Gradient descent: move weights and bias against their gradients.
 
         Use the gradients stored by the last call to backward.
@@ -114,3 +126,37 @@ class DenseLayer():
 
         self.weights = self.weights - learning_rate * self.d_weights
         self.bias = self.bias - learning_rate * self.d_bias
+
+    def update_adam(self, learning_rate) -> None:
+        """Adam: move weights and bias with a step adapted to each of them.
+
+        m is the moving average of the gradients: the direction to follow,
+        where gradients of opposite signs cancel out. v is the moving
+        average of the squared gradients: their usual size. Dividing m by
+        sqrt(v) gives smaller steps to the weights with large gradients
+        and larger steps to the others.
+        m and v start at 0, so they are too small during the first
+        updates: the "hat" versions correct it, dividing them by the part
+        already filled. The correction fades as n_update grows, and is
+        never stored in m and v.
+        Use the gradients stored by the last call to backward.
+        """
+
+        self.n_update += 1
+        self.v_weights = (BETA_2 * self.v_weights + (1 - BETA_2)
+                          * self.d_weights ** 2)
+        self.v_bias = BETA_2 * self.v_bias + (1 - BETA_2) * self.d_bias ** 2
+        self.m_weights = (BETA_1 * self.m_weights + (1 - BETA_1)
+                          * self.d_weights)
+        self.m_bias = BETA_1 * self.m_bias + (1 - BETA_1) * self.d_bias
+
+        m_weights_hat = self.m_weights / (1 - BETA_1 ** self.n_update)
+        m_bias_hat = self.m_bias / (1 - BETA_1 ** self.n_update)
+
+        v_weights_hat = self.v_weights / (1 - BETA_2 ** self.n_update)
+        v_bias_hat = self.v_bias / (1 - BETA_2 ** self.n_update)
+
+        self.weights = (self.weights - learning_rate * m_weights_hat
+                        / (np.sqrt(v_weights_hat) + EPSILON))
+        self.bias = (self.bias - learning_rate * m_bias_hat
+                     / (np.sqrt(v_bias_hat) + EPSILON))

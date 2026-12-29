@@ -20,6 +20,7 @@ HYPERPARAMS_KEYS = (
     "activation",
     "patience",
     "min_delta",
+    "optimizer",
     "seed"
 )
 STATES = ("B", "M")

@@ -5,12 +5,12 @@ from srcs.preprocessing import (fit_preprocessing, prepare_data)
 from srcs.losses import (cross_entropy, accuracy)
 from srcs.display import (BOLD, DIM, color, print_hyperparams)
 from srcs.plots import (plot_history)
-from srcs.activations import (ACTIVATIONS)
 from srcs.model import (save_model, save_metrics)
 from srcs.network import (forward_pass, backward_pass, create_network)
 from srcs.early_stopping import EarlyStopping
-from pathlib import Path
+from srcs.train_args import (parse_args)
 import sys
+import math
 import numpy as np
 import pandas as pd
 import argparse
@@ -24,128 +24,6 @@ def make_rng(seed: int | None) -> np.random.Generator:
 
     rng = np.random.default_rng(seed)
     return rng
-
-
-def parse_args() -> argparse.Namespace:
-    """Parse and check the command line arguments.
-
-    Exit with an argparse error if a value is out of range.
-    """
-
-    parser = argparse.ArgumentParser(
-        description="Train a multilayer perceptron on the training set,"
-                    " evaluate it\non the validation set and save the model"
-                    " to a JSON file.",
-        epilog="examples:\n"
-               "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv\n"
-               "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --batch 8\n"
-               "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --epochs 100"
-               " --learning_rate 0.03 --seed 42\n"
-               "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --layer 24 24 24\n"
-               "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --epochs 1000 --patience 10\n"
-               "  python3 train.py datasets/data_train.csv"
-               " datasets/data_valid.csv --metrics ./relu_metrics.json",
-        formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument("dataset_train",
-                        help="path to the training .csv file.")
-    parser.add_argument("dataset_valid",
-                        help="path to the validation .csv file.")
-    parser.add_argument("--batch", type=int, default=None,
-                        metavar="SIZE",
-                        help="number of patients per update of the weights:\n"
-                             "  (none)  batch gradient descent, all patients"
-                             " (default)\n"
-                             "  1       stochastic gradient descent (SGD)\n"
-                             "  n       mini-batch gradient descent,"
-                             " n patients")
-    parser.add_argument("--seed", type=int, default=None,
-                        help="random seed, to get the same weights"
-                             " initialization\n"
-                             "and shuffles on every run\n"
-                             "(default: none, they change on each run).")
-    parser.add_argument("--learning_rate", type=float, default=0.01,
-                        metavar="RATE",
-                        help="size of each weights update step"
-                             " (default: 0.01).")
-    parser.add_argument("--epochs", type=int, default=100,
-                        help="number of passes over the whole training set"
-                             " (default: 100).")
-    parser.add_argument("--layer", type=int, nargs="+", default=[24, 24],
-                        metavar="NEURONS",
-                        help="number of neurons of each hidden layer,"
-                             " from input to output\n"
-                             "(default: 24 24, two hidden layers of 24"
-                             " neurons).\n"
-                             "The input and output layers are set by the"
-                             " data:\n"
-                             "one neuron per feature, one per state.")
-    hidden_activations = [name for name, (_, derivative)
-                          in ACTIVATIONS.items() if derivative is not None]
-    parser.add_argument("--activation", default="relu",
-                        choices=hidden_activations,
-                        help="activation function of the hidden layers"
-                             " (default: relu).\n"
-                             "The output layer always uses softmax.")
-    parser.add_argument("--model", default="./saved_model.json",
-                        metavar="PATH",
-                        help="file where the trained model is saved, to be"
-                             " used by predict\n"
-                             "(default: ./saved_model.json).")
-    parser.add_argument("--patience", type=int, default=None,
-                        metavar="EPOCHS",
-                        help="enable early stopping: stop after this many"
-                             " epochs in a row\n"
-                             "without a new best val_loss, then save the"
-                             " weights of the\n"
-                             "best epoch (default: none, early stopping"
-                             " disabled).")
-    parser.add_argument("--min_delta", type=float, default=None,
-                        metavar="DELTA",
-                        help="smallest decrease of val_loss counted as a new"
-                             " best,\n"
-                             "only with --patience (default: 0, any"
-                             " decrease).")
-    parser.add_argument("--metrics", default=None,
-                        metavar="PATH",
-                        help="save the hyperparameters and the metrics of"
-                             " each epoch to this\n"
-                             "new JSON file (default: none, not saved).")
-
-    args = parser.parse_args()
-    if args.batch is not None and args.batch < 1:
-        parser.error("--batch must be >= 1.")
-    if args.learning_rate <= 0:
-        parser.error("--learning_rate must be > 0.")
-    if args.epochs < 1:
-        parser.error("--epochs must be >= 1.")
-    for layer in args.layer:
-        if layer > 1000 or layer < 1:
-            parser.error(f"--layer: invalid size {layer}, each hidden layer"
-                         " must have between 1 and 1000 neurons.")
-    if args.patience is not None and args.patience < 1:
-        parser.error("--patience must be >= 1.")
-    if args.patience is None and args.min_delta is not None:
-        parser.error("--min_delta must be given with --patience.")
-    if args.min_delta is None and args.patience is not None:
-        args.min_delta = 0
-    if args.min_delta is not None and args.min_delta < 0:
-        parser.error("--min_delta must be >= 0.")
-    if args.metrics:
-        output_path = Path(args.metrics)
-        if args.metrics == args.model:
-            parser.error("--metrics and --model must be different files.")
-        if not output_path.parent.exists():
-            parser.error("--metrics: directory"
-                         f" '{output_path.parent}' does not exist.")
-        if output_path.exists():
-            parser.error(f"--metrics: '{args.metrics}' already exists.")
-
-    return args
 
 
 def print_epoch(metrics: dict, epoch: int, epochs: int) -> None:
@@ -171,7 +49,8 @@ def train_epoch(layers: list, x: np.ndarray, y: np.ndarray,
 
     The patients are shuffled, then split in batches of "batch_size"
     patients (the last one may be smaller). For each batch: forward
-    pass, backward pass, then update of the weights with "learning_rate".
+    pass, backward pass, then update of the weights with "learning_rate"
+    and the chosen "optimizer" ("gd" or "adam").
     x and y follow the same order, so each patient keeps its state.
     """
 
@@ -182,7 +61,10 @@ def train_epoch(layers: list, x: np.ndarray, y: np.ndarray,
         probs_batch = forward_pass(layers, x_batch)
         backward_pass(layers, probs_batch, y_batch)
         for layer in layers:
-            layer.update(hyperparams["learning_rate"])
+            if hyperparams["optimizer"] == "gd":
+                layer.update_gd(hyperparams["learning_rate"])
+            else:
+                layer.update_adam(hyperparams["learning_rate"])
 
 
 def build_hyperparams(args: argparse.Namespace,
@@ -206,7 +88,8 @@ def build_hyperparams(args: argparse.Namespace,
         "hidden_sizes": args.layer,
         "activation": args.activation,
         "patience": args.patience,
-        "min_delta": args.min_delta
+        "min_delta": args.min_delta,
+        "optimizer": args.optimizer
     }
     print_hyperparams(hyperparams, requested_batch)
     return hyperparams
@@ -247,7 +130,8 @@ def train_network(layers: list, train_set: tuple[np.ndarray, np.ndarray],
     history (one dict per epoch, with its number in "epoch") and
     displayed. With "patience" set, the training may stop early, and the
     weights of the best epoch are put back in the layers. The layers are
-    modified in place.
+    modified in place. Exit with an error message if a loss is no longer
+    a finite number: the weights are unusable, so nothing is saved.
     """
 
     x_train, y_train = train_set
@@ -261,6 +145,12 @@ def train_network(layers: list, train_set: tuple[np.ndarray, np.ndarray],
     for epoch in range(1, hyperparams["epochs"] + 1):
         train_epoch(layers, x_train, y_train, hyperparams, rng)
         metrics = evaluate_epoch(layers, train_set, valid_set)
+        if not (math.isfinite(metrics["loss"])
+                and math.isfinite(metrics["val_loss"])):
+            print(f"Error: the training diverged at epoch {epoch}, try a"
+                  " lower --learning_rate.", file=sys.stderr)
+            sys.exit(1)
+
         metrics["epoch"] = epoch
         history.append(metrics)
         print_epoch(metrics, epoch, hyperparams["epochs"])
@@ -278,7 +168,7 @@ def train_network(layers: list, train_set: tuple[np.ndarray, np.ndarray],
 
 def main():
     """Parse the arguments, prepare both datasets, build the network
-    and train it with gradient descent.
+    and train it with gradient descent or Adam (--optimizer).
 
     Without --batch, or if it is too large, each batch is the whole
     training set. After each epoch, the loss and the accuracy are
